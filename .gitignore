@@ -6,5 +6,5 @@ gui.log
 native.log
 .module-cache/
 .DS_Store
-X Video Downloader.app/Contents/MacOS/
-X Video Downloader.app/Contents/_CodeSignature/
+X Video Downloader.app/
+Universal Video Downloader.app/

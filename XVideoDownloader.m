@@ -50,8 +50,8 @@ void InstallMainMenu(void) {
     NSMenu *mainMenu = [[NSMenu alloc] initWithTitle:@""];
 
     NSMenuItem *appMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:nil keyEquivalent:@""];
-    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"X Video Downloader"];
-    [appMenu addItemWithTitle:@"Quit X Video Downloader" action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"Universal Video Downloader"];
+    [appMenu addItemWithTitle:@"Quit Universal Video Downloader" action:@selector(terminate:) keyEquivalent:@"q"];
     appMenuItem.submenu = appMenu;
     [mainMenu addItem:appMenuItem];
 
@@ -233,6 +233,48 @@ NSString *ExtractTweetURL(NSString *text) {
         return nil;
     }
     return [text substringWithRange:match.range];
+}
+
+NSString *StripTrailingURLPunctuation(NSString *url) {
+    NSCharacterSet *trailing = [NSCharacterSet characterSetWithCharactersInString:@".,;:!?)]}）】》\"'"];
+    NSString *result = url;
+    while (result.length > 0) {
+        unichar last = [result characterAtIndex:result.length - 1];
+        if (![trailing characterIsMember:last]) {
+            break;
+        }
+        result = [result substringToIndex:result.length - 1];
+    }
+    return result;
+}
+
+NSString *ExtractURL(NSString *text) {
+    NSString *tweetURL = ExtractTweetURL(text);
+    if (tweetURL.length > 0) {
+        return StripTrailingURLPunctuation(tweetURL);
+    }
+
+    NSString *pattern = @"https?://[^\\s<>\"']+";
+    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:pattern
+                                                                           options:NSRegularExpressionCaseInsensitive
+                                                                             error:nil];
+    NSTextCheckingResult *match = [regex firstMatchInString:text options:0 range:NSMakeRange(0, text.length)];
+    if (!match) {
+        return nil;
+    }
+    return StripTrailingURLPunctuation([text substringWithRange:match.range]);
+}
+
+BOOL IsXTwitterURL(NSString *url) {
+    NSURLComponents *components = [NSURLComponents componentsWithString:url];
+    NSString *host = components.host.lowercaseString;
+    if (host.length == 0) {
+        return NO;
+    }
+    return [host isEqualToString:@"x.com"] ||
+           [host hasSuffix:@".x.com"] ||
+           [host isEqualToString:@"twitter.com"] ||
+           [host hasSuffix:@".twitter.com"];
 }
 
 void CollectVideoURLs(id object, NSMutableArray<NSString *> *urls) {
@@ -424,7 +466,7 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
                                                         NSWindowStyleMaskResizable)
                                                backing:NSBackingStoreBuffered
                                                  defer:NO];
-    self.window.title = @"X Video Downloader";
+    self.window.title = @"Universal Video Downloader";
     self.window.minSize = NSMakeSize(760, 500);
     self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     NativeLog(@"window object created");
@@ -445,8 +487,8 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
     titleStack.orientation = NSUserInterfaceLayoutOrientationVertical;
     titleStack.spacing = 4;
 
-    NSTextField *title = Label(@"X Video Downloader", [NSFont boldSystemFontOfSize:25], RGB(0x132033));
-    NSTextField *subtitle = Label(@"Paste a post link. The app saves the best available video locally.", [NSFont systemFontOfSize:13], RGB(0x667085));
+    NSTextField *title = Label(@"Universal Video Downloader", [NSFont boldSystemFontOfSize:25], RGB(0x132033));
+    NSTextField *subtitle = Label(@"Paste any video page URL. X/Twitter gets extra fallbacks.", [NSFont systemFontOfSize:13], RGB(0x667085));
     [titleStack addArrangedSubview:title];
     [titleStack addArrangedSubview:subtitle];
 
@@ -489,7 +531,7 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
     inputRow.spacing = 12;
 
     self.urlField = [[NSTextField alloc] init];
-    self.urlField.placeholderString = @"https://x.com/user/status/...";
+    self.urlField.placeholderString = @"https://example.com/video-or-page";
     self.urlField.font = [NSFont systemFontOfSize:15];
     self.urlField.textColor = RGB(0x111827);
     self.urlField.backgroundColor = NSColor.whiteColor;
@@ -541,7 +583,7 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
     [controlStack addArrangedSubview:optionsRow];
     NativeLog(@"options row added");
 
-    self.statusLabel = Label(@"Ready. Paste a link or use the Paste button.", [NSFont systemFontOfSize:13], RGB(0x667085));
+    self.statusLabel = Label(@"Ready. Paste a URL or use the Paste button.", [NSFont systemFontOfSize:13], RGB(0x667085));
     self.statusLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
     [controlStack addArrangedSubview:self.statusLabel];
     NativeLog(@"status label added");
@@ -634,17 +676,17 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
 
 - (void)prefillFromClipboard {
     NSString *text = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
-    NSString *url = text ? ExtractTweetURL(text) : nil;
+    NSString *url = text ? ExtractURL(text) : nil;
     if (url) {
         self.urlField.stringValue = url;
-        self.statusLabel.stringValue = @"Clipboard link detected. Press Download Best.";
+        self.statusLabel.stringValue = @"Clipboard URL detected. Press Download Best.";
     }
 }
 
 - (void)pasteClicked:(id)sender {
     NSString *text = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
     if (text) {
-        NSString *url = ExtractTweetURL(text);
+        NSString *url = ExtractURL(text);
         self.urlField.stringValue = url ?: TrimmedString(text);
     }
     [self.window makeFirstResponder:self.urlField];
@@ -815,7 +857,13 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
                                                                  proxy:proxy
                                                              useChrome:useChrome
                                                         useSyndication:useSyndication];
-    [self appendLog:[NSString stringWithFormat:@"Twitter API mode: %@\n", useSyndication ? @"syndication fallback" : @"default GraphQL"]];
+    if (IsXTwitterURL(url)) {
+        [self appendLog:[NSString stringWithFormat:@"Twitter API mode: %@\n", useSyndication ? @"syndication fallback" : @"default GraphQL"]];
+    } else if (IsXTwitterURL(originalTweetURL)) {
+        [self appendLog:@"Download mode: resolved media URL\n"];
+    } else {
+        [self appendLog:@"Download mode: generic yt-dlp\n"];
+    }
 
     NSTask *task = [[NSTask alloc] init];
     task.executableURL = [NSURL fileURLWithPath:ytDlp];
@@ -896,6 +944,12 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
                 if (summary.length > 0) {
                     message = [message stringByAppendingFormat:@"\n\n%@", summary];
                 }
+                if (!IsXTwitterURL(originalTweetURL)) {
+                    if (!useChrome) {
+                        message = [message stringByAppendingString:@"\n\nIf this page needs login, enable Use Chrome session and try again."];
+                    }
+                    message = [message stringByAppendingString:@"\n\nSome sites cannot be downloaded, especially DRM-protected or app-only videos."];
+                }
                 [weakSelf showAlert:@"Download failed" message:message];
             }
         });
@@ -916,9 +970,9 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
         return;
     }
 
-    NSString *url = ExtractTweetURL(self.urlField.stringValue);
+    NSString *url = ExtractURL(self.urlField.stringValue);
     if (!url) {
-        [self showAlert:@"Invalid URL" message:@"Paste a valid X/Twitter post URL first."];
+        [self showAlert:@"Invalid URL" message:@"Paste a valid video page URL first."];
         [self.window makeFirstResponder:self.urlField];
         return;
     }
@@ -941,6 +995,8 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
     [self appendLog:[NSString stringWithFormat:@"URL: %@\n", url]];
     [self appendLog:[NSString stringWithFormat:@"yt-dlp: %@\n", ytDlp]];
     [self appendLog:[NSString stringWithFormat:@"Proxy: %@\n", proxy.length > 0 ? RedactedProxy(proxy) : @"none"]];
+    BOOL isXTwitter = IsXTwitterURL(url);
+    [self appendLog:[NSString stringWithFormat:@"Site mode: %@\n", isXTwitter ? @"X/Twitter specialized fallback" : @"generic yt-dlp"]];
     self.statusLabel.stringValue = @"Downloading highest quality...";
     self.downloadButton.enabled = NO;
 
@@ -952,8 +1008,8 @@ NSString *DetectDownloadedFile(NSDictionary<NSString *, NSDate *> *before) {
                       proxy:proxy
                   useChrome:self.chromeCheck.state == NSControlStateValueOn
              useSyndication:NO
-   allowSyndicationFallback:YES
-     allowResolverFallback:YES];
+   allowSyndicationFallback:isXTwitter
+     allowResolverFallback:isXTwitter];
 }
 
 - (void)appendLog:(NSString *)text {
