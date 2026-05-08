@@ -1,0 +1,10 @@
+downloads/
+__pycache__/
+.pycache/
+server.log
+gui.log
+native.log
+.module-cache/
+.DS_Store
+X Video Downloader.app/Contents/MacOS/
+X Video Downloader.app/Contents/_CodeSignature/
