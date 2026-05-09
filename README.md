@@ -75,3 +75,50 @@ ffmpeg
 ```
 
 当前机器上 `yt-dlp` 和 `ffmpeg` 已经在 `/opt/homebrew/bin`。
+
+## GitHub 下载包
+
+如果只是上传到 GitHub Releases，不走 Developer ID，也可以发布未签名版。默认发布包会要求内置 `yt-dlp`、`ffmpeg`、`ffprobe`，这样用户只下载 App 就能用。
+
+发布前先放入可再分发的 macOS 二进制工具：
+
+```text
+vendor/bin/yt-dlp
+vendor/bin/ffmpeg
+vendor/bin/ffprobe
+```
+
+`yt-dlp` 建议使用官方 GitHub Release 里的 `yt-dlp_macos`，并保存为 `vendor/bin/yt-dlp`。`ffmpeg` / `ffprobe` 需要使用可再分发的 macOS 静态二进制，不能直接把本机 Homebrew 的 `/opt/homebrew/bin/ffmpeg` 打包进去，因为它依赖本机 Homebrew 库。
+
+然后运行：
+
+```sh
+./scripts/package_github_release.sh
+```
+
+脚本会输出：
+
+```text
+dist/UniversalVideoDownloader-1.0-macOS-unsigned.zip
+```
+
+上传这个 zip 到 GitHub Release 即可。用户第一次打开时，macOS 可能提示无法验证开发者，需要右键点击 App 再选择 `Open`。
+
+如果你接受让用户自己安装 `yt-dlp` / `ffmpeg`，也可以生成不内置工具的包：
+
+```sh
+REQUIRE_BUNDLED_TOOLS=0 ./scripts/package_github_release.sh
+```
+
+仓库里还带了 GitHub Actions 发布流程：
+
+```text
+.github/workflows/release.yml
+```
+
+它会在 GitHub 服务器上下载 `yt-dlp_macos`，再下载 macOS x86_64 / arm64 的 `ffmpeg-ffprobe-static` 二进制并用 `lipo` 合成 universal `ffmpeg` / `ffprobe`。推送 tag 后会自动生成 GitHub Release：
+
+```sh
+git tag v1.0
+git push origin v1.0
+```

@@ -6,5 +6,7 @@ gui.log
 native.log
 .module-cache/
 .DS_Store
+dist/
+vendor/bin/
 X Video Downloader.app/
 Universal Video Downloader.app/

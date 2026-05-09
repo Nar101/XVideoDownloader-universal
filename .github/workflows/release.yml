@@ -1,0 +1,80 @@
+name: Build GitHub Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-13
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download portable tools
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p vendor/bin build/tools
+
+          curl -L --fail --retry 3 \
+            -o vendor/bin/yt-dlp \
+            https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos
+          chmod 755 vendor/bin/yt-dlp
+
+          curl -L --fail --retry 3 \
+            -o build/tools/ffmpeg-darwin-x64 \
+            https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffmpeg-darwin-x64
+          curl -L --fail --retry 3 \
+            -o build/tools/ffmpeg-darwin-arm64 \
+            https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffmpeg-darwin-arm64
+          curl -L --fail --retry 3 \
+            -o build/tools/ffprobe-darwin-x64 \
+            https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffprobe-darwin-x64
+          curl -L --fail --retry 3 \
+            -o build/tools/ffprobe-darwin-arm64 \
+            https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffprobe-darwin-arm64
+
+          chmod 755 \
+            build/tools/ffmpeg-darwin-x64 \
+            build/tools/ffmpeg-darwin-arm64 \
+            build/tools/ffprobe-darwin-x64 \
+            build/tools/ffprobe-darwin-arm64
+
+          lipo -create \
+            build/tools/ffmpeg-darwin-x64 \
+            build/tools/ffmpeg-darwin-arm64 \
+            -output vendor/bin/ffmpeg
+          lipo -create \
+            build/tools/ffprobe-darwin-x64 \
+            build/tools/ffprobe-darwin-arm64 \
+            -output vendor/bin/ffprobe
+
+          chmod 755 vendor/bin/ffmpeg vendor/bin/ffprobe
+
+      - name: Build unsigned macOS app zip
+        run: ./scripts/package_github_release.sh
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniversalVideoDownloader-macOS-unsigned
+          path: |
+            dist/UniversalVideoDownloader-*-macOS-unsigned.zip
+            dist/GitHub-Release-Notes-*.txt
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/UniversalVideoDownloader-*-macOS-unsigned.zip
+            dist/GitHub-Release-Notes-*.txt
+          body_path: dist/GitHub-Release-Notes-1.0.txt

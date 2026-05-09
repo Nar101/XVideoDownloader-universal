@@ -82,8 +82,30 @@ void InstallMainMenu(void) {
     NSApp.mainMenu = mainMenu;
 }
 
+NSString *BundledBinPath(void) {
+    NSString *resourcePath = NSBundle.mainBundle.resourcePath;
+    if (resourcePath.length == 0) {
+        return nil;
+    }
+    return [resourcePath stringByAppendingPathComponent:@"bin"];
+}
+
+NSString *BundledLibPath(void) {
+    NSString *resourcePath = NSBundle.mainBundle.resourcePath;
+    if (resourcePath.length == 0) {
+        return nil;
+    }
+    return [resourcePath stringByAppendingPathComponent:@"lib"];
+}
+
 NSArray<NSString *> *ToolPaths(void) {
-    return @[@"/opt/homebrew/bin", @"/usr/local/bin", @"/usr/bin", @"/bin", @"/usr/sbin", @"/sbin"];
+    NSMutableArray<NSString *> *paths = [NSMutableArray array];
+    NSString *bundledBinPath = BundledBinPath();
+    if (bundledBinPath.length > 0) {
+        [paths addObject:bundledBinPath];
+    }
+    [paths addObjectsFromArray:@[@"/opt/homebrew/bin", @"/usr/local/bin", @"/usr/bin", @"/bin", @"/usr/sbin", @"/sbin"]];
+    return paths;
 }
 
 NSString *ToolPathString(void) {
@@ -107,6 +129,15 @@ NSString *FindExecutable(NSString *name) {
     return nil;
 }
 
+BOOL HasBundledExecutable(NSString *name) {
+    NSString *bundledBinPath = BundledBinPath();
+    if (bundledBinPath.length == 0) {
+        return NO;
+    }
+    NSString *path = [bundledBinPath stringByAppendingPathComponent:name];
+    return [[NSFileManager defaultManager] isExecutableFileAtPath:path];
+}
+
 NSString *TrimmedString(NSString *value) {
     return [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
@@ -116,6 +147,16 @@ NSString *LimitedString(NSString *value, NSUInteger limit) {
         return value;
     }
     return [[value substringToIndex:limit] stringByAppendingString:@"..."];
+}
+
+void PrependEnvironmentPath(NSMutableDictionary<NSString *, NSString *> *environment, NSString *key, NSString *path) {
+    if (path.length == 0 || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+        return;
+    }
+    NSString *existing = environment[key];
+    environment[key] = existing.length > 0
+        ? [NSString stringWithFormat:@"%@:%@", path, existing]
+        : path;
 }
 
 NSArray<NSString *> *ProxyEnvironmentKeys(void) {
@@ -183,6 +224,8 @@ NSMutableDictionary<NSString *, NSString *> *YtDlpEnvironment(void) {
     environment[@"USER"] = environment[@"USER"] ?: NSUserName();
     environment[@"TMPDIR"] = environment[@"TMPDIR"] ?: NSTemporaryDirectory();
     environment[@"LANG"] = environment[@"LANG"] ?: @"en_US.UTF-8";
+    PrependEnvironmentPath(environment, @"DYLD_LIBRARY_PATH", BundledLibPath());
+    PrependEnvironmentPath(environment, @"DYLD_FALLBACK_LIBRARY_PATH", BundledLibPath());
     return environment;
 }
 
@@ -824,7 +867,11 @@ NSColor *DownloadJobStateColor(DownloadJobState state) {
     self.downloadButton = [NSButton buttonWithTitle:@"下载" target:self action:@selector(downloadClicked:)];
     self.downloadButton.keyEquivalent = @"\r";
     self.downloadButton.bezelStyle = NSBezelStyleRounded;
-    self.downloadButton.controlSize = NSControlSizeLarge;
+    if (@available(macOS 11.0, *)) {
+        self.downloadButton.controlSize = NSControlSizeLarge;
+    } else {
+        self.downloadButton.controlSize = NSControlSizeRegular;
+    }
     self.downloadButton.bezelColor = RGB(0x0f766e);
 
     [inputRow addArrangedSubview:self.urlField];
@@ -1340,6 +1387,9 @@ NSColor *DownloadJobStateColor(DownloadJobState state) {
         @"--output", @"%(extractor)s-%(id)s-%(title).100s.%(ext)s",
     ] mutableCopy];
 
+    if (HasBundledExecutable(@"ffmpeg")) {
+        [arguments addObjectsFromArray:@[@"--ffmpeg-location", BundledBinPath()]];
+    }
     if (useChrome) {
         [arguments addObjectsFromArray:@[@"--cookies-from-browser", @"chrome"]];
     }
@@ -1688,7 +1738,7 @@ NSColor *DownloadJobStateColor(DownloadJobState state) {
 
     NSString *ytDlp = FindExecutable(@"yt-dlp");
     if (!ytDlp) {
-        [self showAlert:@"找不到 yt-dlp" message:@"没有在 /opt/homebrew/bin 或 /usr/local/bin 找到 yt-dlp。"];
+        [self showAlert:@"找不到 yt-dlp" message:@"没有在 App 内置工具目录、/opt/homebrew/bin 或 /usr/local/bin 找到 yt-dlp。"];
         return;
     }
 
