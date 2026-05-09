@@ -6,8 +6,10 @@
   <string>UniversalVideoDownloader</string>
   <key>CFBundleIdentifier</key>
   <string>local.universal-video-downloader</string>
+  <key>CFBundleDisplayName</key>
+  <string>通用视频下载器</string>
   <key>CFBundleName</key>
-  <string>Universal Video Downloader</string>
+  <string>通用视频下载器</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
